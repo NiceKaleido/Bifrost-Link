@@ -143,6 +143,16 @@ final class DeviceManager: ObservableObject {
         gamepad.onShortcut = { [weak self] action in
             Task { @MainActor in self?.handleShortcut(action) }
         }
+        cocoon.nameFor = { [weak self] playing in
+            guard let self else { return nil }
+            guard playing.isApp else { return self.stats.customNames["game:" + playing.file] }
+            let package = playing.package
+            return self.stats.customNames["app:" + package]
+                ?? self.ports.ports.first { $0.forks.contains { $0.package == package } }?.name
+                ?? self.stats.displayName(package: package)
+        }
+        cocoon.fetchLabel = { [weak self] package in _ = await self?.stats.label(for: package) }
+        stats.$customNames.dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in self?.cocoon.refreshName() }.store(in: &cancellables)
         cocoon.onSessionEnded = { [weak self] playing, ended in self?.stats.record(playing, ended: ended) }
         backups.toast = toastHandler
         cleanup.toast = toastHandler
@@ -945,11 +955,11 @@ final class DeviceManager: ObservableObject {
             if let profile = LayoutProfiles.get(LayoutProfiles.gameKey(playing)) ?? (playing.isApp ? nil : LayoutProfiles.get(LayoutProfiles.systemKey(playing.system))) {
                 if homeProfile == nil { homeProfile = LayoutProfile(settings: settings) }
                 profile.apply(to: settings)
-                showToast("rectangle.3.group", "Using your layout for \(playing.title)")
+                showToast("rectangle.3.group", "Using your layout for \(playing.shown)")
             } else {
                 // No saved layout: go back to your own settings and leave them alone, so changes made now stick.
                 restoreHomeProfile()
-                if !playing.isApp { showToast("gamecontroller", "Now playing \(playing.title)") }
+                if !playing.isApp { showToast("gamecontroller", "Now playing \(playing.shown)") }
             }
         } else {
             restoreHomeProfile()
@@ -1005,7 +1015,7 @@ final class DeviceManager: ObservableObject {
         guard let playing = cocoon.nowPlaying else { return }
         let key = scope == .game ? LayoutProfiles.gameKey(playing) : LayoutProfiles.systemKey(playing.system)
         LayoutProfiles.set(LayoutProfile(settings: settings), for: key)
-        showToast("checkmark.circle", scope == .game ? "Layout remembered for \(playing.title)" : "Layout remembered for all \(Systems.name(for: playing.system)) games")
+        showToast("checkmark.circle", scope == .game ? "Layout remembered for \(playing.shown)" : "Layout remembered for all \(Systems.name(for: playing.system)) games")
         objectWillChange.send()
     }
 
@@ -1039,7 +1049,18 @@ final class DeviceManager: ObservableObject {
         let stamp = timestamp()
         let context = CIContext()
         var saved: [URL] = []
-        for s in targets {
+        if settings.screenshotLayout, targets.count > 1, let image = layoutSnapshot() {
+            let url = folder.appendingPathComponent("\(capturePrefix) \(stamp).png")
+            if let cs = CGColorSpace(name: CGColorSpace.sRGB) {
+                do {
+                    try context.writePNGRepresentation(of: image, to: url, format: .RGBA8, colorSpace: cs)
+                    saved.append(url)
+                } catch {
+                    NSLog("Screenshot failed: %@", error.localizedDescription)
+                }
+            }
+        }
+        for s in saved.isEmpty ? targets : [] {
             guard let buffer = s.snapshot() else { continue }
             let image = CIImage(cvPixelBuffer: buffer)
             let suffix = targets.count > 1 ? " \(s.role.shortTitle)" : ""
@@ -1065,6 +1086,36 @@ final class DeviceManager: ObservableObject {
         flash = true
         Task { try? await Task.sleep(nanoseconds: 180_000_000); flash = false }
         showToast("camera.fill", saved.count == 1 ? "Screenshot saved & copied" : "\(saved.count) screenshots saved", url: saved.first)
+    }
+
+    /// Both screens composed exactly like the window layout, at the screens' native resolution.
+    private func layoutSnapshot() -> CIImage? {
+        let spec = layoutSpec
+        guard let content = StageLayout.contentSize(spec: spec), content.width > 0, content.height > 0 else { return nil }
+        let size = CGSize(width: content.width.rounded(), height: content.height.rounded())
+        let placements = StageLayout.placements(in: size, gap: 0, spec: spec)
+        var canvas = CIImage(color: .black).cropped(to: CGRect(origin: .zero, size: size))
+        var drawn = 0
+        let ordered = placements.sorted { !$0.value.floating && $1.value.floating }
+        for (role, placement) in ordered where placement.visible {
+            guard let buffer = screen(role)?.snapshot() else { continue }
+            var image = CIImage(cvPixelBuffer: buffer)
+            let r = placement.rect
+            let extent = image.extent
+            guard extent.width > 0, extent.height > 0 else { continue }
+            // Placement rects are top-down; Core Image is bottom-up.
+            let flippedY = size.height - r.maxY
+            image = image
+                .transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+                .transformed(by: CGAffineTransform(scaleX: r.width / extent.width, y: r.height / extent.height))
+                .transformed(by: CGAffineTransform(translationX: r.minX, y: flippedY))
+            if placement.floating, spec.overlayOpacity < 1 {
+                image = image.applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: CGFloat(spec.overlayOpacity))])
+            }
+            canvas = image.composited(over: canvas)
+            drawn += 1
+        }
+        return drawn > 1 ? canvas.cropped(to: CGRect(origin: .zero, size: size)) : nil
     }
 
     func toggleRecording() {

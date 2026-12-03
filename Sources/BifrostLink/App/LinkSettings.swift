@@ -72,6 +72,7 @@ final class LinkSettings: ObservableObject {
     @Published var replayEnabled: Bool { didSet { defaults.set(replayEnabled, forKey: "replayEnabled") } }
     @Published var replaySeconds: Int { didSet { defaults.set(replaySeconds, forKey: "replaySeconds") } }
     @Published var recordLayout: Bool { didSet { defaults.set(recordLayout, forKey: "recordLayout") } }
+    @Published var screenshotLayout: Bool { didSet { defaults.set(screenshotLayout, forKey: "screenshotLayout") } }
 
     @Published var masterVolume: Double { didSet { defaults.set(masterVolume, forKey: "masterVolume") } }
     @Published var topVolume: Double { didSet { defaults.set(topVolume, forKey: "topVolume") } }
@@ -162,6 +163,7 @@ final class LinkSettings: ObservableObject {
         replayEnabled = value("replayEnabled", false)
         replaySeconds = value("replaySeconds", 30)
         recordLayout = value("recordLayout", false)
+        screenshotLayout = value("screenshotLayout", false)
         masterVolume = value("masterVolume", 0.9)
         topVolume = value("topVolume", 1.0)
         bottomVolume = value("bottomVolume", 1.0)

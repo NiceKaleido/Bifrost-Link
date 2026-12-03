@@ -50,7 +50,7 @@ struct ContentView: View {
         .modifier(ImportSheetPresenter(hub: manager.emulation))
         .toolbar { toolbar }
         .modifier(ToolbarVisibility(hidden: toolbarHidden))
-        .navigationTitle(manager.cocoon.nowPlaying?.title ?? "Bifrost Link")
+        .navigationTitle(manager.cocoon.nowPlaying?.shown ?? "Bifrost Link")
         .frame(minWidth: 480, minHeight: 320)
         .onReceive(NotificationCenter.default.publisher(for: .bifrostToggleFiles)) { _ in showFiles.toggle() }
         .onReceive(NotificationCenter.default.publisher(for: .bifrostShowTab)) { note in
@@ -170,7 +170,7 @@ struct DevicePill: View {
                 .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                 .shadow(color: Theme.accent.opacity(0.6), radius: 5)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(playing.title).font(.callout.weight(.semibold)).lineLimit(1)
+                    Text(playing.shown).font(.callout.weight(.semibold)).lineLimit(1)
                     Text("\(Systems.name(for: playing.system)) · \(playing.player)").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .frame(maxWidth: 220, alignment: .leading)
@@ -274,7 +274,7 @@ struct LayoutControls: View {
                 .pickerStyle(.inline)
                 Toggle("Swap Screens", isOn: $settings.swapped)
                 Section("Controls") {
-                    Button(cocoon.nowPlaying.map { "Controls for \($0.title)…" } ?? "Controls…") { ControlsEditorWindow.open(manager: manager) }
+                    Button(cocoon.nowPlaying.map { "Controls for \($0.shown)…" } ?? "Controls…") { ControlsEditorWindow.open(manager: manager) }
                     Button(manager.keyboardPad ? "Keyboard Types Again" : "Keyboard Plays as Controller") { manager.toggleKeyboardPad() }
                 }
                 Section("Separate windows") {
@@ -287,7 +287,7 @@ struct LayoutControls: View {
             }
             if let playing = cocoon.nowPlaying {
                 let noun = playing.isApp ? "App" : "Game"
-                Section("\(playing.title)") {
+                Section("\(playing.shown)") {
                     Button(manager.hasProfile(.game) ? "Update Layout for This \(noun)" : "Remember Layout for This \(noun)") { manager.rememberLayout(.game) }
                     if manager.hasProfile(.game) { Button("Forget This \(noun)’s Layout") { manager.forgetLayout(.game) } }
                     if !playing.isApp {
@@ -373,6 +373,13 @@ struct DeviceControls: View {
                 Toggle("Cinema Mode", isOn: $settings.cinemaMode)
                 Toggle("MetalFX Upscaling", isOn: $settings.upscaling)
                 Toggle("Stats Overlay", isOn: $settings.statsOverlay)
+            }
+            Section("Screenshot") {
+                Picker("Screenshot", selection: $settings.screenshotLayout) {
+                    Text("Each Screen Separately").tag(false)
+                    Text("The Window Layout").tag(true)
+                }
+                .pickerStyle(.inline)
             }
             Section("Recording") {
                 Picker("Record", selection: $settings.recordLayout) {

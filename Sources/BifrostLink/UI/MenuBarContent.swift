@@ -10,7 +10,7 @@ struct MenuBarContent: View {
     var body: some View {
         if linked {
             Text("\(manager.deviceName)\(manager.battery.map { " · \($0)%\(manager.charging ? " charging" : "")" } ?? "")")
-            if let playing = cocoon.nowPlaying { Text("Playing \(playing.title)") }
+            if let playing = cocoon.nowPlaying { Text("Playing \(playing.shown)") }
         } else {
             Text("Waiting for your \(DeviceInfo.name)")
         }

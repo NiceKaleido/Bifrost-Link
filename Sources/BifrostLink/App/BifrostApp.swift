@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     case "layoutSideBySide": LinkSettings.shared.layout = .sideBySide
                     case "layoutStacked": LinkSettings.shared.layout = .stacked
                     case "screenshot": manager.screenshot()
+                    case "screenshotLayout": LinkSettings.shared.screenshotLayout = true
+                    case "screenshotSeparate": LinkSettings.shared.screenshotLayout = false
                     case "quickSave": manager.quickState(.save)
                     case "quickLoad": manager.quickState(.load)
                     case "libraryScan": Task { await manager.emulation.scan(); Log.write("library: \(manager.emulation.space.count) systems, \(manager.emulation.unsorted.count) unsorted, \(manager.emulation.orphanMedia.count) orphan media (\(manager.emulation.orphanMedia.reduce(0) { $0 + $1.size } / 1_048_576) MB), \(manager.emulation.orphanEntries.count) orphan entries, \(manager.emulation.bios.count) bios rows, \(manager.emulation.shrinkCandidates.count) shrink") }
@@ -164,6 +166,7 @@ struct BifrostApp: App {
                     .keyboardShortcut("p", modifiers: [.command, .control])
                 Button("Screenshot") { manager.screenshot() }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
+                Toggle("Screenshot Window Layout", isOn: $settings.screenshotLayout)
                 Button(manager.recording ? "Stop Recording" : "Start Recording") { manager.toggleRecording() }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                 Toggle("Record Window Layout", isOn: $settings.recordLayout)

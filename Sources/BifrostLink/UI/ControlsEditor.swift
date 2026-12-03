@@ -41,7 +41,7 @@ struct ControlsEditor: View {
     private var scopes: [(id: String, title: String)] {
         var list: [(String, String)] = []
         if let playing = cocoon.nowPlaying {
-            list.append((LayoutProfiles.gameKey(playing), "Only \(playing.title)"))
+            list.append((LayoutProfiles.gameKey(playing), "Only \(playing.shown)"))
             if !playing.isApp { list.append((LayoutProfiles.systemKey(playing.system), "All \(Systems.name(for: playing.system)) games")) }
         }
         list.append((ControllerProfiles.everyone, "Every game and app"))

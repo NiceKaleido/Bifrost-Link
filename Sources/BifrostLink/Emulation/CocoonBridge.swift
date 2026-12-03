@@ -9,6 +9,11 @@ struct NowPlaying: Equatable {
     let player: String
     var icon: NSImage?
     let started: Date
+    /// The name the user gave it in Bifrost (or, for an Android app, its port/app name); `title` stays Cocoon's/the original.
+    var name: String?
+
+    /// What to show for it: the Bifrost rename, else Cocoon's title.
+    var shown: String { name ?? title }
 
     static func == (a: NowPlaying, b: NowPlaying) -> Bool {
         a.file == b.file && a.package == b.package && (a.icon == nil) == (b.icon == nil)
@@ -17,7 +22,7 @@ struct NowPlaying: Equatable {
     var isApp: Bool { system.isEmpty }
 
     var safeName: String {
-        title.replacingOccurrences(of: #"[/:\\?%*|"<>]"#, with: "-", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        shown.replacingOccurrences(of: #"[/:\\?%*|"<>]"#, with: "-", options: .regularExpression).trimmingCharacters(in: .whitespaces)
     }
 }
 
@@ -36,6 +41,21 @@ final class CocoonBridge: ObservableObject {
         }
     }
     var onSessionEnded: ((NowPlaying, Date) -> Void)?
+    /// The name to show instead of the original title (Bifrost renames, port names, app labels).
+    var nameFor: ((NowPlaying) -> String?)?
+    /// Looks up an Android app's real label (from its APK) so `nameFor` can use it.
+    var fetchLabel: ((String) async -> Void)?
+
+    /// Re-applies `nameFor`, e.g. after a rename in Play Time.
+    func refreshName() {
+        guard var playing = nowPlaying else { return }
+        let name = nameFor?(playing)
+        guard name != playing.name else { return }
+        playing.name = name
+        resolvingGame = true
+        nowPlaying = playing
+        resolvingGame = false
+    }
     /// Set while an emulator session gets its game filled in, so that isn't treated as a new session.
     private var resolvingGame = false
     private var serial: String?
@@ -97,11 +117,18 @@ final class CocoonBridge: ObservableObject {
               let tail = try? await ADB.shared.shell("tail -n 60 \(ADB.quote(root + "/launch_debug.log"))", serial: serial, timeout: 5),
               let launch = Self.lastLaunch(tail), launch.package == top || (launch.package.isEmpty && Self.matches(player: launch.player, package: top)) else {
             let name = EmulatorUpdater.knownNames[top] ?? EmulatorUpdater.prettyName(top)
-            nowPlaying = NowPlaying(title: name, file: "", system: "", package: top, player: name, icon: nil, started: Date())
+            var app = NowPlaying(title: name, file: "", system: "", package: top, player: name, icon: nil, started: Date())
+            app.name = nameFor?(app)
+            nowPlaying = app
             Log.write("app in front: \(top)")
+            if app.name == nil, let fetchLabel {
+                await fetchLabel(top)
+                if nowPlaying?.package == top { refreshName() }
+            }
             return
         }
         var playing = NowPlaying(title: launch.title, file: launch.file, system: launch.system, package: top, player: launch.player, icon: nil, started: Date())
+        playing.name = nameFor?(playing)
         nowPlaying = playing
         Log.write("session started: \(launch.title) (\(launch.system), \(launch.player))")
         if let icon = await loadIcon(system: launch.system, file: launch.file, serial: serial, root: root) {
@@ -119,6 +146,7 @@ final class CocoonBridge: ObservableObject {
         let system = ((path as NSString).deletingLastPathComponent as NSString).lastPathComponent
         var game = NowPlaying(title: RetroArchData.cleanTitle((file as NSString).deletingPathExtension), file: file, system: system,
                               package: playing.package, player: playing.player, icon: nil, started: playing.started)
+        game.name = nameFor?(game)
         resolvingGame = true
         nowPlaying = game
         resolvingGame = false

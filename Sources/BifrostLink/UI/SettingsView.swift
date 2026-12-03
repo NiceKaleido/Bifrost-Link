@@ -95,12 +95,16 @@ struct SettingsView: View {
                 folderRow("Recordings & replays", path: $settings.recordingFolder)
             }
             Section {
+                Picker("Screenshots", selection: $settings.screenshotLayout) {
+                    Text("Each screen as its own image").tag(false)
+                    Text("The window layout as one image").tag(true)
+                }
                 Picker("Recording", selection: $settings.recordLayout) {
                     Text("Each screen as its own file").tag(false)
                     Text("The window layout as one video").tag(true)
                 }
             } footer: {
-                footer("Separate files keep the \(DeviceInfo.name)’s original picture untouched. The window layout records both screens exactly as you see them. While Cocoon is running a game, captures are named after it and filed in its own folder.")
+                footer("Separate files keep the \(DeviceInfo.name)’s original picture untouched. The window layout captures both screens exactly as you see them. While Cocoon is running a game, captures are named after it and filed in its own folder.")
             }
             Section {
                 Toggle("Instant replay", isOn: $settings.replayEnabled)
